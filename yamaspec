@@ -1,0 +1,229 @@
+#include "httplib.h"
+#include <algorithm>
+#include <cctype>
+#include <iostream>
+#include <string>
+#include <vector>
+
+struct PartSpec {
+    std::string category;
+    std::string partName;
+    std::string oemFitment;
+    std::string aftermarketFitment;
+    std::string torque;
+    std::string schematicCode;
+};
+
+struct DiagnosticEntry {
+    std::string symptom;
+    std::string rootCause;
+    std::string repairTitle;
+    std::string repairSteps;
+    std::string torqueSpec;
+};
+
+struct ModelProfile {
+    std::string name;
+    int minYear;
+    int maxYear;
+    std::vector<DiagnosticEntry> diagnostics;
+    std::vector<PartSpec> parts;
+};
+
+std::string toLower(const std::string& str) {
+    std::string out = str;
+    std::transform(out.begin(), out.end(), out.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+std::vector<ModelProfile> getDatabase() {
+    return {
+        {
+            "NMAX", 2020, 2025,
+            {
+                {
+                    "Front brake squeal or vibration",
+                    "Glazed brake pads or contaminated 230mm front disc",
+                    "Front Brake Caliper & Pad Service",
+                    "1. Support front wheel. 2. Remove caliper bolts. 3. Clean rotor & inspect pads. 4. Reassemble.",
+                    "Caliper Bolts: 27.0 N*m | Pad Pin: 17.0 N*m"
+                },
+                {
+                    "CVT shudder or sluggish takeoff",
+                    "Worn 15g roller weights or glazed CVT belt/clutch",
+                    "CVT Belt & Roller Weight Inspection",
+                    "1. Remove CVT cover bolts. 2. Lock primary sheave & remove nut. 3. Inspect rollers & belt.",
+                    "Primary/Secondary Nuts: 49.0 N*m | Cover Bolts: 10.0 N*m"
+                }
+            },
+            {
+                {
+                    "Brake Components", "Front Caliper & 230mm Rotor",
+                    "OEM 2-Pot Axial | 230mm disc", "4-Pot Radial + 230mm CNC bracket",
+                    "27.0 N*m", "SCH-NMAX-BRK-01"
+                },
+                {
+                    "Suspension", "Rear Shock Absorber Pair (335mm)",
+                    "OEM 335mm twin shock", "Aftermarket 335mm sub-tank shock (check clearance)",
+                    "39.0 N*m", "SCH-NMAX-SUS-02"
+                }
+            }
+        },
+        {
+            "Aerox", 2021, 2025,
+            {
+                {
+                    "Rear suspension bottoming out",
+                    "Fatigued 305mm rear shock spring or damper wear",
+                    "Rear Shock Replacement",
+                    "1. Place on center stand. 2. Remove side trim. 3. Swap 305mm shocks & torque bolts.",
+                    "Upper/Lower Shock Bolts: 39.0 N*m"
+                }
+            },
+            {
+                {
+                    "Suspension", "Rear Shock Pair (305mm)",
+                    "OEM 305mm non-reservoir", "305mm gas shock (verify fender clearance)",
+                    "39.0 N*m", "SCH-AEROX-SUS-01"
+                }
+            }
+        },
+        {
+            "Mio", 2014, 2024,
+            {
+                {
+                    "Spongy front brake lever",
+                    "Air trapped in brake line or low DOT 4 fluid",
+                    "Front Hydraulic Brake Bleeding",
+                    "1. Level handlebar. 2. Attach hose to bleed screw. 3. Pump, hold, & bleed until bubble-free.",
+                    "Bleed Screw: 6.0 N*m | Caliper Bolts: 23.0 N*m"
+                }
+            },
+            {
+                {
+                    "Brake Components", "Front Brake Rotor (190mm)",
+                    "OEM 190mm 3-bolt rotor", "220mm rotor + relocation bracket",
+                    "23.0 N*m", "SCH-MIO-BRK-01"
+                }
+            }
+        },
+        {
+            "Sniper 150", 2015, 2025,
+            {
+                {
+                    "Chain slap or rear drive noise",
+                    "Loose 428 chain slack or worn 42T rear sprocket",
+                    "428 Chain & Sprocket Adjustment/Replacement",
+                    "1. Remove sprocket cover & loosen axle. 2. Set 25-35mm slack & align marks. 3. Torque.",
+                    "Rear Axle Nut: 59.0 N*m | Sprocket Nuts: 50.0 N*m"
+                }
+            },
+            {
+                {
+                    "Drive Train", "428 Chain & Sprocket Kit",
+                    "OEM 428 pitch | 14T/42T", "428H O-ring chain + hardened sprockets",
+                    "59.0 N*m (Axle)", "SCH-SNIPER-DRV-01"
+                }
+            }
+        }
+    };
+}
+
+std::string renderHtmlPage(const std::string& model, int year, const std::string& query) {
+    auto db = getDatabase();
+    std::string qLower = toLower(query);
+    std::string resultsHtml;
+
+    for (const auto& m : db) {
+        if (m.name != model) continue;
+
+        bool yearOk = (year >= m.minYear && year <= m.maxYear);
+        resultsHtml += "<p><strong>Model & Year:</strong> " + m.name + " (" + std::to_string(year) + ") ";
+        resultsHtml += yearOk ? "<span style='color:green;'>[Verified Range]</span>"
+                              : "<span style='color:#b45309;'>[Outside Verified Range " +
+                                std::to_string(m.minYear) + "-" + std::to_string(m.maxYear) + "]</span>";
+        resultsHtml += "</p>";
+
+        resultsHtml += "<h3>1 & 2. Diagnostics + Repair & Torque Guides</h3>";
+        for (const auto& d : m.diagnostics) {
+            if (qLower.empty() ||
+                toLower(d.symptom).find(qLower) != std::string::npos ||
+                toLower(d.rootCause).find(qLower) != std::string::npos ||
+                toLower(d.repairTitle).find(qLower) != std::string::npos) {
+                resultsHtml += "<div style='border:1px solid #cbd5e1;padding:12px;margin-bottom:10px;border-radius:6px;'>";
+                resultsHtml += "<strong>Symptom:</strong> " + d.symptom + "<br>";
+                resultsHtml += "<strong>Root Cause:</strong> " + d.rootCause + "<br>";
+                resultsHtml += "<strong>Procedure:</strong> " + d.repairTitle + "<br>";
+                resultsHtml += "<strong>Steps:</strong> " + d.repairSteps + "<br>";
+                resultsHtml += "<strong>OEM Torque:</strong> " + d.torqueSpec;
+                resultsHtml += "</div>";
+            }
+        }
+
+        resultsHtml += "<h3>3 & 4. Compatibility Finder + Schematics DB</h3>";
+        for (const auto& p : m.parts) {
+            if (qLower.empty() ||
+                toLower(p.category).find(qLower) != std::string::npos ||
+                toLower(p.partName).find(qLower) != std::string::npos ||
+                toLower(p.schematicCode).find(qLower) != std::string::npos) {
+                resultsHtml += "<div style='border:1px solid #cbd5e1;padding:12px;margin-bottom:10px;border-radius:6px;'>";
+                resultsHtml += "<strong>[" + p.category + "] " + p.partName + "</strong> (" + p.schematicCode + ")<br>";
+                resultsHtml += "<strong>OEM:</strong> " + p.oemFitment + "<br>";
+                resultsHtml += "<strong>Aftermarket:</strong> " + p.aftermarketFitment + "<br>";
+                resultsHtml += "<strong>Torque Spec:</strong> " + p.torque;
+                resultsHtml += "</div>";
+            }
+        }
+    }
+
+    return R"(<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>YamaSpec C++ Web App</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f1f5f9; margin: 0; padding: 24px; color: #0f172a; }
+    .wrap { max-width: 820px; margin: auto; background: #fff; padding: 24px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    select, input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    button { padding: 9px 16px; background: #0f294a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>YamaSpec — C++ Parts Compatibility & Repair Guidance</h1>
+    <form method="GET" action="/">
+      <div class="row">
+        <select name="model">
+          <option value="NMAX")" + std::string(model == "NMAX" ? " selected" : "") + R"(>NMAX</option>
+          <option value="Aerox")" + std::string(model == "Aerox" ? " selected" : "") + R"(>Aerox</option>
+          <option value="Mio")" + std::string(model == "Mio" ? " selected" : "") + R"(>Mio</option>
+          <option value="Sniper 150")" + std::string(model == "Sniper 150" ? " selected" : "") + R"(>Sniper 150</option>
+        </select>
+        <input type="number" name="year" value=")" + std::to_string(year) + R"(" min="2010" max="2026">
+        <input type="text" name="q" value=")" + query + R"(" placeholder="Filter symptom, part, or schematic (leave blank for all)">
+        <button type="submit">Search / Filter</button>
+      </div>
+    </form>
+    <hr>
+    )" + resultsHtml + R"(
+  </div>
+</body>
+</html>)";
+}
+
+int main() {
+    httplib::Server svr;
+
+    svr.Get("/", [](const httplib::Request& req, httplib::Response& res) {
+        std::string model = req.has_param("model") ? req.get_param_value("model") : "NMAX";
+        int year = req.has_param("year") ? std::stoi(req.get_param_value("year")) : 2023;
+        std::string q = req.has_param("q") ? req.get_param_value("q") : "";
+        res.set_content(renderHtmlPage(model, year, q), "text/html");
+    });
+
+    std::cout << "YamaSpec C++ server running at http://localhost:8080\n";
+    svr.listen("0.0.0.0", 8080);
+    return 0;
+}
